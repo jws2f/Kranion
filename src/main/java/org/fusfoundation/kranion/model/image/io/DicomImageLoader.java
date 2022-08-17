@@ -269,7 +269,7 @@ public class DicomImageLoader implements ImageLoader {
 //                            System.out.println(subobj);
                             sliceLocation = null;
                             try {
-                                sliceLocation = new Float(subobj.getVR("SliceLocation").getFloatValue());
+                                sliceLocation = getSlicePosition(subobj); //new Float(subobj.getVR("SliceLocation").getFloatValue());
                             } catch (Exception e) {
                             }
                             
@@ -393,6 +393,39 @@ public class DicomImageLoader implements ImageLoader {
         
     }
     
+    public float getSlicePosition(DicomObject obj) {
+        
+        float sliceZ = 0;
+        float[] ImageNormal;
+        ImageNormal = new float[3];
+        float[] ImageOrientationPatient;
+        ImageOrientationPatient = new float[6];
+        float[] ImagePositionPatient = new float[3];
+
+        ImageOrientationPatient = getImageOrientationPatient(obj);
+
+        Vector3f xvec = new Vector3f(ImageOrientationPatient[0], ImageOrientationPatient[1], ImageOrientationPatient[2]);
+        Vector3f yvec = new Vector3f(ImageOrientationPatient[3], ImageOrientationPatient[4], ImageOrientationPatient[5]);
+        Vector3f nvec = Vector3f.cross(xvec, yvec, null);
+
+        ImageNormal[0] = nvec.x;
+        ImageNormal[1] = nvec.y;
+        ImageNormal[2] = nvec.z;
+
+        ImagePositionPatient = getImagePositionPatient(obj);
+        try {
+            for (int index = 0; index < 3; index++) {
+//                    System.out.println("ImagePositionPatient[" + index + "] = " + ImagePositionPatient[index]);
+
+                sliceZ += ImagePositionPatient[index] * ImageNormal[index];
+            }
+        } catch (Exception e) {
+
+        }
+
+        return sliceZ;
+    }
+    
     // load a dicom series from a list of files, sort them by slice position
     public ImageVolume load(List<File> listOfFiles, ProgressListener listener) {
         ImageVolume image = null;
@@ -418,10 +451,17 @@ public class DicomImageLoader implements ImageLoader {
                 
                 
                 ImageOrientationPatient = getImageOrientationPatient(selectedDicomObj);
+                
+                Vector3f xvec = new Vector3f(ImageOrientationPatient[0], ImageOrientationPatient[1], ImageOrientationPatient[2]);
+                Vector3f yvec = new Vector3f(ImageOrientationPatient[3], ImageOrientationPatient[4], ImageOrientationPatient[5]);
+                Vector3f nvec = Vector3f.cross(xvec, yvec, null);
 
-                ImageNormal[0] = ImageOrientationPatient[1] * ImageOrientationPatient[5] - ImageOrientationPatient[2] * ImageOrientationPatient[4];
-                ImageNormal[1] = ImageOrientationPatient[2] * ImageOrientationPatient[3] - ImageOrientationPatient[0] * ImageOrientationPatient[5];
-                ImageNormal[2] = ImageOrientationPatient[0] * ImageOrientationPatient[4] - ImageOrientationPatient[1] * ImageOrientationPatient[3];
+//                ImageNormal[0] = ImageOrientationPatient[1] * ImageOrientationPatient[5] - ImageOrientationPatient[2] * ImageOrientationPatient[4];
+//                ImageNormal[1] = ImageOrientationPatient[2] * ImageOrientationPatient[3] - ImageOrientationPatient[0] * ImageOrientationPatient[5];
+//                ImageNormal[2] = ImageOrientationPatient[0] * ImageOrientationPatient[4] - ImageOrientationPatient[1] * ImageOrientationPatient[3];
+                ImageNormal[0] = nvec.x;
+                ImageNormal[1] = nvec.y;
+                ImageNormal[2] = nvec.z;
                 
                 ImagePositionPatient = getImagePositionPatient(selectedDicomObj);
                 try {
@@ -448,6 +488,24 @@ public class DicomImageLoader implements ImageLoader {
                 Iterator<File> fileIterator = listOfFiles.iterator();
                 
                 int sliceCount=0; // counter
+                if (listOfFiles.size() > 1) {
+                    try {
+                        float orient1[] = getImageOrientationPatient(openDicomFile(listOfFiles.get(0), false));
+                        float orient2[] = getImageOrientationPatient(openDicomFile(listOfFiles.get(1), false));
+                        for (int index = 0; index < 6; index++) {
+                            if (orient1[index] != orient2[index]) {
+                                fileIterator.next(); //////////HACK: skip first slice to clip off localizer for now
+                                break;
+                            }
+                        }
+                        
+                    } catch (Exception e) {
+ //                       continue;
+                    }
+
+                    fileIterator.next(); //////////HACK: skip first slice to clip off localizer for now
+                }
+                
                 while(fileIterator.hasNext()) {
                     
                     File sliceFile = fileIterator.next();
@@ -461,6 +519,7 @@ public class DicomImageLoader implements ImageLoader {
                                     
                     // Is it a DICOM file? Try to parse it.
                     DicomObjectReader dor = null;
+//              System.out.println("slice file: " + sliceFile.getPath());
                     DicomObject obj = openDicomFile(sliceFile, false); // Don't need to read pixel data in this first loop
                     if (obj == null) {
                         continue;
@@ -515,6 +574,19 @@ public class DicomImageLoader implements ImageLoader {
                     try {
                         if (obj.getVR("ImagePositionPatient") != null) {
                             ImagePositionPatient = getImagePositionPatient(obj);
+                            ImageOrientationPatient = getImageOrientationPatient(obj);
+
+                            Vector3f xvec = new Vector3f(ImageOrientationPatient[0], ImageOrientationPatient[1], ImageOrientationPatient[2]);
+                            Vector3f yvec = new Vector3f(ImageOrientationPatient[3], ImageOrientationPatient[4], ImageOrientationPatient[5]);
+                            Vector3f nvec = Vector3f.cross(xvec, yvec, null);
+
+//                ImageNormal[0] = ImageOrientationPatient[1] * ImageOrientationPatient[5] - ImageOrientationPatient[2] * ImageOrientationPatient[4];
+//                ImageNormal[1] = ImageOrientationPatient[2] * ImageOrientationPatient[3] - ImageOrientationPatient[0] * ImageOrientationPatient[5];
+//                ImageNormal[2] = ImageOrientationPatient[0] * ImageOrientationPatient[4] - ImageOrientationPatient[1] * ImageOrientationPatient[3];
+                            ImageNormal[0] = nvec.x;
+                            ImageNormal[1] = nvec.y;
+                            ImageNormal[2] = nvec.z;
+                
                             for (int index = 0; index < 3; index++) {
                                 //                            ImagePositionPatient[index] = obj.getVR("ImagePositionPatient").getFloatValue(index);
                                 //                            System.out.println("ImagePositionPatinet[" + index + "] = " + ImagePositionPatient[index]);
@@ -539,6 +611,9 @@ public class DicomImageLoader implements ImageLoader {
                     slicePositions.add(new Float(sliceNormalOffset));
                     
                     positionsFiles.put(sliceNormalOffset, sliceFile);
+                    
+//      System.out.println("Slice offset: " + sliceNormalOffset);
+                            
                     
                     if (listener != null) {
                         listener.percentDone("Scanning dicom headers", (int)Math.round((double)(sliceCount+1)/(listOfFiles.size())*100.0));

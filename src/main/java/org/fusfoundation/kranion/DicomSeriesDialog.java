@@ -49,7 +49,7 @@ public class DicomSeriesDialog extends FlyoutDialog {
     private Button okButton = new Button(Button.ButtonType.BUTTON, 10, 10, 100, 25, this);
     private Button cancelButton = new Button(Button.ButtonType.BUTTON, 125, 10, 100, 25, this);
     private TextBox titleDisplay = new TextBox();
-    private static Font titleFont = new Font("Helvetica", Font.PLAIN | Font.TRUETYPE_FONT, 20);
+    private static Font titleFont = new Font("Roboto", Font.PLAIN | Font.TRUETYPE_FONT, 20);
     private ImageCanvas2D canvas;
     
     private int selectedSeries = -1;
@@ -232,7 +232,7 @@ public class DicomSeriesDialog extends FlyoutDialog {
                         canvas.setCTThreshold(-1024);
                         canvas.setMRThreshold(-1024);
                         try {
-                            canvas.setCenterWindow(((Float) previewImage.getAttribute("WindowCenter")).intValue()/2, ((Float) previewImage.getAttribute("WindowWidth")).intValue()/2);
+                            canvas.setCenterWindow(((Float) previewImage.getAttribute("WindowCenter")).intValue(), ((Float) previewImage.getAttribute("WindowWidth")).intValue()/2);
                             canvas.setCTrescale(((Float) previewImage.getAttribute("RescaleSlope")).intValue(), ((Float) previewImage.getAttribute("RescaleIntercept")).intValue());
                         } catch (Exception e3) {
                             // image didn't have center/window tags
