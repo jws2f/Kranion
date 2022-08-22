@@ -76,6 +76,11 @@ float remap( float minval, float maxval, float curval )
     return clamp (( curval - minval ) / ( maxval - minval ), 0, 1);
 }
 
+const float HUmin = 0.0;
+const float HUmax = 2400.0;
+const float densityMin = 1000.0;
+contt float densityMax = 1900.0;
+
 void main()
 {
     uint gid = gl_GlobalInvocationID.x;
@@ -90,7 +95,14 @@ void main()
 
     float sosSum = 0;
     for (int i=startIndex; i<=endIndex; i++) {
-        float sos = texture(sos_lut_tex, (samples[i] + 1000)/4096).r;
+
+        float threshSample = max(0.0, min(samples[i], 2400.0));
+
+        float density = densityMin + (densityMax - densityMin)*(threshSample - HUmin)/(HUmax - HUmin);
+
+//        float sos = texture(sos_lut_tex, (samples[i] + 1000)/4096).r;
+        float sos = texture(sos_lut_tex, (density)/4096).r;
+
         sosSum += sos * (maxSOSVal - minSOSVal) + minSOSVal;
     }
 

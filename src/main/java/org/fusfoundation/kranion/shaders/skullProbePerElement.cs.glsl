@@ -151,6 +151,13 @@ const float yoffsets[25] = float[25](
 
 #define NSAMPLES 150 // 0.2 mm steps
 
+#define HUmin  0.0
+#define HUmax  2400.0
+#define densityMin  1000.0
+#define densityMax  1900.0
+#define Cmin  1500.0
+#define Cmax  3100.0
+
 float avgBoneSpeed(int start, int end, float[NSAMPLES] values) {
     float   sosSum = 0;
     int     sosCount = 0;
@@ -158,8 +165,17 @@ float avgBoneSpeed(int start, int end, float[NSAMPLES] values) {
     if (end >= start) {
 
         for (int i=start; i<=end; i++) {
-            float sos = texture(sos_lut_tex, (values[i] + 1000)/4096).r;
-            sosSum += sos * (maxSOSVal - minSOSVal) + minSOSVal;
+            float threshSample = max(HUmin, min(values[i], HUmax));
+
+            float density = densityMin + (densityMax - densityMin)*(threshSample - HUmin)/(HUmax - HUmin);
+
+            float sos = Cmin + (Cmax - Cmin)*(density - densityMin)/(densityMax - densityMin);
+
+ //           float sos = texture(sos_lut_tex, density/4096).r;
+ //           sosSum += sos * (maxSOSVal - minSOSVal) + minSOSVal;
+
+            sosSum += sos;
+
             sosCount++;
         }
         return sosSum/sosCount;
