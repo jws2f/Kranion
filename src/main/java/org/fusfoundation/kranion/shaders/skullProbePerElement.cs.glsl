@@ -169,12 +169,13 @@ float avgBoneSpeed(int start, int end, float[NSAMPLES] values) {
 
             float density = densityMin + (densityMax - densityMin)*(threshSample - HUmin)/(HUmax - HUmin);
 
-            float sos = Cmin + (Cmax - Cmin)*(density - densityMin)/(densityMax - densityMin);
+//            float sos = Cmin + (Cmax - Cmin)*(density - densityMin)/(densityMax - densityMin);
+//            sosSum += sos;
 
- //           float sos = texture(sos_lut_tex, density/4096).r;
- //           sosSum += sos * (maxSOSVal - minSOSVal) + minSOSVal;
+            float sos = texture(sos_lut_tex, /*Normalize index*/ (density/4096.0)).r;
+            sosSum += sos * (maxSOSVal - minSOSVal) + minSOSVal;
 
-            sosSum += sos;
+
 
             sosCount++;
         }
