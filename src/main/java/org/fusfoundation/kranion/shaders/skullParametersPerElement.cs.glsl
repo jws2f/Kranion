@@ -68,6 +68,7 @@ uniform int         minLutIndex;
 uniform int         maxLutIndex;
 uniform float       minSOSVal;
 uniform float       maxSOSVal;
+uniform float       ctSkullThresh;
 uniform sampler1D   sos_lut_tex;
 
 

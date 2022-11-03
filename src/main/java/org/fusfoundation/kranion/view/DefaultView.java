@@ -743,8 +743,8 @@ public class DefaultView extends View {
         flyout2.addChild("Transducer", envelopeCalcButton);
         
         
-        skullProfileChart = new XYChartControl(250, 10, 500, 250);
-        flyout2.addChild("Transducer", skullProfileChart);
+        skullProfileChart = new XYChartControl(350, 10, 500, 250);
+        flyout2.addChild("Skull", skullProfileChart);
         
         textbox = (TextBox)new TextBox(150, 225, 60, 25, "", this).setTitle("Channel").setCommand("currentTransducerChannelNum");
         textbox.setPropertyPrefix("Model.Attribute"); // model will report propery updates with this prefix
@@ -776,29 +776,115 @@ public class DefaultView extends View {
         model.addBoundControlListener(textbox);
         flyout2.addChild("Transducer", textbox);
         
-        textbox = (TextBox)new TextBox(300, 15, 100, 25, "", this).setTitle("O Speed").setCommand("currentTransducerChannelOuterSpeed");
+        // skull sos info
+        textbox = (TextBox)new TextBox(200, 160, 100, 25, "", this).setTitle("Outer Speed").setCommand("currentTransducerChannelOuterSpeed");
         textbox.setPropertyPrefix("Model.Attribute"); // model will report propery updates with this prefix
         model.addBoundControlListener(textbox);
-        flyout2.addChild("Transducer", textbox);
+        flyout2.addChild("Skull", textbox);
         
-        textbox = (TextBox)new TextBox(500, 15, 100, 25, "", this).setTitle("I Speed").setCommand("currentTransducerChannelInnerSpeed");
+        textbox = (TextBox)new TextBox(200, 115, 100, 25, "", this).setTitle("Inner Speed").setCommand("currentTransducerChannelInnerSpeed");
         textbox.setPropertyPrefix("Model.Attribute"); // model will report propery updates with this prefix
         model.addBoundControlListener(textbox);
-        flyout2.addChild("Transducer", textbox);
+        flyout2.addChild("Skull", textbox);
         
-        textbox = (TextBox)new TextBox(700, 15, 100, 25, "", this).setTitle("Avg Speed").setCommand("currentTransducerChannelAvgSpeed");
+        textbox = (TextBox)new TextBox(200, 70, 100, 25, "", this).setTitle("Avg Speed").setCommand("currentTransducerChannelAvgSpeed");
         textbox.setPropertyPrefix("Model.Attribute"); // model will report propery updates with this prefix
         model.addBoundControlListener(textbox);
-        flyout2.addChild("Transducer", textbox);
+        flyout2.addChild("Skull", textbox);
         
-        Button autoBoneButton = new Button(Button.ButtonType.TOGGLE_BUTTON, 900, 15, 150, 25, this);        
+        slider1 = new Slider(950, 205, 410, 25, controller);  
+        slider1.setTitle("Skull HU Threshold");
+        slider1.setCommand("ctSkullThresh"); // controller will set command name as propery on model
+        slider1.setPropertyPrefix("Model.Attribute"); // model will report propery updates with this prefix
+        slider1.setMinMax(200, 2400);
+        slider1.setLabelWidth(170);
+        slider1.setFormatString("%4.0f");
+        slider1.setCurrentValue(700);
+        flyout2.addChild("Skull", slider1);
+        model.addBoundControlListener(slider1);    
+        
+        slider1 = new Slider(950, 160, 410, 25, controller);  
+        slider1.setTitle("Max skull speed");
+        slider1.setCommand("ctMaxSkullSpeed"); // controller will set command name as propery on model
+        slider1.setPropertyPrefix("Model.Attribute"); // model will report propery updates with this prefix
+        slider1.setMinMax(1000, 4000);
+        slider1.setLabelWidth(170);
+        slider1.setFormatString("%4.0f m/s");
+        slider1.setCurrentValue(3100);
+        flyout2.addChild("Skull", slider1);
+        model.addBoundControlListener(slider1);
+        
+        slider1 = new Slider(950, 115, 410, 25, controller);  
+        slider1.setTitle("Min skull speed");
+        slider1.setCommand("ctMinSkullSpeed"); // controller will set command name as propery on model
+        slider1.setPropertyPrefix("Model.Attribute"); // model will report propery updates with this prefix
+        slider1.setMinMax(1000, 4000);
+        slider1.setLabelWidth(170);
+        slider1.setFormatString("%4.0f m/s");
+        slider1.setCurrentValue(1500);
+        flyout2.addChild("Skull", slider1);
+        model.addBoundControlListener(slider1);
+        
+        slider1 = new Slider(950, 70, 410, 25, controller);  
+        slider1.setTitle("Max skull density");
+        slider1.setCommand("ctMaxSkullDensity"); // controller will set command name as propery on model
+        slider1.setPropertyPrefix("Model.Attribute"); // model will report propery updates with this prefix
+        slider1.setMinMax(500, 2500);
+        slider1.setLabelWidth(170);
+        slider1.setFormatString("%4.0f kg/m^3");
+        slider1.setCurrentValue(1900);
+        flyout2.addChild("Skull", slider1);
+        model.addBoundControlListener(slider1);
+
+        slider1 = new Slider(950, 25, 410, 25, controller);  
+        slider1.setTitle("Min skull density");
+        slider1.setCommand("ctMinSkullDensity"); // controller will set command name as propery on model
+        slider1.setPropertyPrefix("Model.Attribute"); // model will report propery updates with this prefix
+        slider1.setMinMax(500, 2500);
+        slider1.setLabelWidth(170);
+        slider1.setFormatString("%4.0f kg/m^3");
+        slider1.setCurrentValue(1000);
+        flyout2.addChild("Skull", slider1);
+        model.addBoundControlListener(slider1);
+        
+        Button autoBoneButton = new Button(Button.ButtonType.TOGGLE_BUTTON, 150, 205, 150, 25, this);        
         autoBoneButton.setTitle("Auto Bone").setCommand("autoBone");
         autoBoneButton.setPropertyPrefix("Model.Attribute");
-        flyout2.addChild("Transducer", autoBoneButton);
+        flyout2.addChild("Skull", autoBoneButton);
         model.addBoundControlListener(autoBoneButton);
         pressureSimButton.setIndicator(false);
         model.setAttribute(autoBoneButton.getCommand(), false);
-       
+        
+        Button useSOSLutButton = new Button(Button.ButtonType.TOGGLE_BUTTON, 1400, 205, 150, 25, this);        
+        useSOSLutButton.setTitle("Marsac").setCommand("sosUseLUT");
+        useSOSLutButton.setPropertyPrefix("Model.Attribute");
+        flyout2.addChild("Skull", useSOSLutButton);
+        model.addBoundControlListener(useSOSLutButton);
+        model.setAttribute(useSOSLutButton.getCommand(), true);
+        useSOSLutButton.setIndicator(true);
+        
+        
+        Button useClementSoSButton = new Button(Button.ButtonType.TOGGLE_BUTTON, 1400, 160, 150, 25, this);        
+        useClementSoSButton.setTitle("Clement").setCommand("sosUseClementLUT");
+        useClementSoSButton.setPropertyPrefix("Model.Attribute");
+        useClementSoSButton.setIndicator(false);
+        flyout2.addChild("Skull", useClementSoSButton);
+        model.addBoundControlListener(useClementSoSButton);
+        model.setAttribute(useClementSoSButton.getCommand(), false);
+        
+        RadioButtonGroup sosButtonGrp1 = new RadioButtonGroup();
+        sosButtonGrp1.addChild(useSOSLutButton);
+        sosButtonGrp1.addChild(useClementSoSButton);
+        flyout2.addChild("Skull", sosButtonGrp1);
+        
+        model.setAttribute("sosLutMode", 0);
+        
+        Button resetSoSparams = new Button(Button.ButtonType.BUTTON, 950, 235, 50, 25, this);
+        resetSoSparams.setTitle("Reset").setCommand("resetSOSparams");
+        resetSoSparams.setColor(0.1f, 0.6f, 0.1f, 1);
+        flyout2.addChild("Skull", resetSoSparams);
+        
+        
         flyout3.addTab("CT"); // Make sure this is the first tab
         flyout3.setBounds(Display.getWidth() - 400, 150, 400, 275);
         flyout3.setFlyDirection(FlyoutPanel.direction.WEST);
@@ -3302,6 +3388,14 @@ public class DefaultView extends View {
                     orientAnimator.set(trackball.getCurrent(), orient, 1.5f);
                     orientAnimator.setTrackball(trackball);
                     return;
+                case "ctSkullThresh":
+                case "ctMaxSkullSpeed":
+                case "ctMinSkullSpeed":
+                case "ctMinSkullDensity":
+                case "ctMaxSkullDensity":
+                    updateTargetAndSteering();
+                    this.setIsDirty(true);
+                    break;
                 case "boneSOS":
                 {
                     this.transRayTracer.setBoneSpeed((Float)arg.getNewValue());
@@ -4939,6 +5033,23 @@ public class DefaultView extends View {
         }
 
         switch (command) {
+            case "sosUseLUT":
+                model.setAttribute("sosLutMode", 0);
+                updateTargetAndSteering();
+                this.setIsDirty(true);
+                break;
+            case "sosUseClementLUT":
+                model.setAttribute("sosLutMode", 1);
+                updateTargetAndSteering();
+                this.setIsDirty(true);
+                break;
+            case "resetSOSparams":
+                model.setAttribute("ctSkullThresh", 700f);
+                model.setAttribute("ctMaxSkullSpeed", 3100f);
+                model.setAttribute("ctMinSkullSpeed", 1500f);
+                model.setAttribute("ctMaxSkullDensity", 1900f);
+                model.setAttribute("ctMinSkullDensity", 1000f);
+                break;
             case "exportMRRaw":
                 try {
                     short data[] = (short[])model.getMrImage(0).getData();

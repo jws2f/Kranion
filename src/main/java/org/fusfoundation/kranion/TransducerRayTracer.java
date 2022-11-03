@@ -1005,6 +1005,13 @@ public class TransducerRayTracer extends Renderable implements Pickable {
             return;
         }
         
+        float ctHUthres = (Float)Main.getModel().getAttribute("ctSkullThresh");
+        float densityMin = (Float)Main.getModel().getAttribute("ctMinSkullDensity");
+        float densityMax = (Float)Main.getModel().getAttribute("ctMaxSkullDensity");
+        float Cmin = (Float)Main.getModel().getAttribute("ctMinSkullSpeed");
+        float Cmax = (Float)Main.getModel().getAttribute("ctMaxSkullSpeed");
+        int useSosLUT = (Integer)Main.getModel().getAttribute("sosLutMode", 0);
+        
         sosTable.setupTexture(8);
             
         skullParamEstimationShader.start();
@@ -1034,6 +1041,24 @@ public class TransducerRayTracer extends Renderable implements Pickable {
         
         texLoc = glGetUniformLocation(shaderProgID, "sos_lut_tex");
         glUniform1i(texLoc, 8);
+        
+        texLoc = glGetUniformLocation(shaderProgID, "ctSkullThresh");
+        glUniform1f(texLoc, ctHUthres);
+        
+        texLoc = glGetUniformLocation(shaderProgID, "densityMin");
+        glUniform1f(texLoc, densityMin);
+        
+        texLoc = glGetUniformLocation(shaderProgID, "densityMax");
+        glUniform1f(texLoc, densityMax);
+        
+        texLoc = glGetUniformLocation(shaderProgID, "Cmin");
+        glUniform1f(texLoc, Cmin);
+        
+        texLoc = glGetUniformLocation(shaderProgID, "Cmax");
+        glUniform1f(texLoc, Cmax);
+                
+        texLoc = glGetUniformLocation(shaderProgID, "useSOSlut");
+        glUniform1i(texLoc, useSosLUT);
         
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, outSSBo);
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, distSSBo);

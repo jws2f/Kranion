@@ -79,6 +79,12 @@ uniform float       ct_rescale_intercept;
 uniform float       ct_rescale_slope;
 uniform float       minSOSVal;
 uniform float       maxSOSVal;
+uniform float       ctSkullThresh;
+uniform float       densityMin;
+uniform float       densityMax;
+uniform float       Cmin;
+uniform float       Cmax;
+uniform int         useSOSlut;
 uniform sampler1D   sos_lut_tex;
 
 #define M_PI 3.1415926535897932384626433832795
@@ -151,12 +157,13 @@ const float yoffsets[25] = float[25](
 
 #define NSAMPLES 150 // 0.2 mm steps
 
-#define HUmin  0.0
+#define HUmin  -1024
 #define HUmax  2400.0
-#define densityMin  1000.0
-#define densityMax  1900.0
-#define Cmin  1500.0
-#define Cmax  3100.0
+//#define densityMin  1000.0
+//#define densityMax  1900.0
+//#define Cmin  1500.0
+//#define Cmax  3100.0
+
 
 float avgBoneSpeed(int start, int end, float[NSAMPLES] values) {
     float   sosSum = 0;
@@ -169,13 +176,16 @@ float avgBoneSpeed(int start, int end, float[NSAMPLES] values) {
 
             float density = densityMin + (densityMax - densityMin)*(threshSample - HUmin)/(HUmax - HUmin);
 
-//            float sos = Cmin + (Cmax - Cmin)*(density - densityMin)/(densityMax - densityMin);
-//            sosSum += sos;
+            float sos;
 
-            float sos = texture(sos_lut_tex, /*Normalize index*/ (density/4096.0)).r;
-            sosSum += sos * (maxSOSVal - minSOSVal) + minSOSVal;
-
-
+            if (useSOSlut == 0) { // TODO: this needs to be fixed to allow more flexible sos lookup methods, and is backwards vs the GUI
+                sos = Cmin + (Cmax - Cmin)*(density - densityMin)/(densityMax - densityMin); // Marsac
+                sosSum += sos;
+            }
+            else {
+                sos = texture(sos_lut_tex, /*Normalize index*/ (density/4096.0)).r; // Clement,Hynynen
+                sosSum += sos * (maxSOSVal - minSOSVal) + minSOSVal;
+            }
 
             sosCount++;
         }
@@ -245,7 +255,11 @@ void main()
         // Find the left bone threshold index
         for (int i=0; i<NSAMPLES; i++) {
             leftStartIndex = i;
-            if (huSamples[i] >= 700) {
+            if (huSamples[i] >= ctSkullThresh) {
+                break;
+            }
+            if (huSamples[i] > 200 && huSamples[i+1] < huSamples[i]) {
+                leftStartIndex = i-1;
                 break;
             }
         }
@@ -253,7 +267,11 @@ void main()
         // Find the right bone threshold index
         for (int i=NSAMPLES-1; i>=0; i--) {
             rightStartIndex = i;
-            if (huSamples[i] >= 700) {
+            if (huSamples[i] >= ctSkullThresh) {
+                break;
+            }
+            if (huSamples[i] > 200 && huSamples[i-1] < huSamples[i]) {
+                rightStartIndex = i+1;
                 break;
             }
         }
