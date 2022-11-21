@@ -5633,7 +5633,28 @@ public class DefaultView extends View {
 
     }
     
-    void exportTransducerElements(Transducer trans, File exportFile) {
+    private Matrix4f getTransducerCoordToWorldMatExt() {
+        Vector3f naturalFocusPosition = new Vector3f(currentTarget.getXpos(),
+                -currentTarget.getYpos(),
+                -currentTarget.getZpos());
+
+        float anglex = this.transducerTiltX / 180f * (float) Math.PI;
+        float angley = this.transducerTiltY / 180f * (float) Math.PI;
+
+        System.out.println("transducer elements");
+        System.out.println(naturalFocusPosition);
+
+        Matrix4f txfm = new Matrix4f();
+
+        txfm.translate(naturalFocusPosition);
+
+        txfm.rotate(-anglex, new Vector3f(1, 0, 0));
+        txfm.rotate(-angley, new Vector3f(0, 1, 0));
+
+        return txfm;
+    }
+    
+    private void exportTransducerElements(Transducer trans, File exportFile) {
         try {
             FileOutputStream fos = new FileOutputStream(exportFile);
     
@@ -5643,22 +5664,7 @@ public class DefaultView extends View {
             p.print("# CoordinateSystem = LPS\n");
             p.print("# columns = id,x,y,z,ow,ox,oy,oz,vis,sel,lock,label,desc,associatedNodeID\n");
             
-            Vector3f naturalFocusPosition = new Vector3f(currentTarget.getXpos(),
-                                                        -currentTarget.getYpos(),
-                                                        -currentTarget.getZpos());
-            
-            float anglex = this.transducerTiltX/180f*(float)Math.PI;
-            float angley = this.transducerTiltY/180f*(float)Math.PI;
-            
-            System.out.println("transducer elements");
-            System.out.println(naturalFocusPosition);
-            
-            Matrix4f txfm = new Matrix4f();
-            
-            txfm.translate(naturalFocusPosition);
-            
-            txfm.rotate(-anglex, new Vector3f(1, 0, 0));
-            txfm.rotate(-angley, new Vector3f(0, 1, 0));
+            Matrix4f txfm = getTransducerCoordToWorldMatExt();
             
             System.out.println(txfm);
             
