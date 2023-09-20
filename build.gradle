@@ -33,8 +33,8 @@ run {
     systemProperty "java.library.path", "./lib"
 }
 
-//applicationDefaultJvmArgs = ["-D64", "-Xms1800m", "-javaagent:./lib/jar-loader.jar"]
-applicationDefaultJvmArgs = ["-D64", "-Xms1800m"]
+applicationDefaultJvmArgs = ["-D64", "-Xms1800m", "-javaagent:./lib/jar-loader.jar"]
+//applicationDefaultJvmArgs = ["-D64", "-Xms1800m"]
 
 dependencies {
     compile fileTree(dir: 'lib', include: '*.jar')

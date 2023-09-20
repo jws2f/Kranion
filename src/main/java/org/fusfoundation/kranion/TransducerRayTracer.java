@@ -76,7 +76,7 @@ public class TransducerRayTracer extends Renderable implements Pickable {
     private float boneThreshold = /*1024f +*/ 700f; // 700 HU threshold for bone
     private static ShaderProgram refractShader;
     private static ShaderProgram sdrShader;
-    private static ShaderProgram pressureShader;
+    private static ShaderProgram pressureShader, pressureShaderImage;;
     private static ShaderProgram pickShader;
     private static ShaderProgram skullParamEstimationShader;
     private static ShaderProgram skullProbeShader;
@@ -104,6 +104,9 @@ public class TransducerRayTracer extends Renderable implements Pickable {
     // buffer to pass per element average bone speeds, rather than global constant speed for phase calc
     private int boneSpeedSSBo = 0;
     
+    // buffer to receive pressure simulation results. This is a 2D array for now, shaped by the requested field dimensions
+    private int pressureFieldSSBo  = 0;
+    
     private Trackball trackball = null;
     private Vector3f centerOfRotation;
     private ImageVolume CTimage = null;
@@ -123,6 +126,8 @@ public class TransducerRayTracer extends Renderable implements Pickable {
     private float sdr = 0f;
     private float avgTransmitCoeff = 0f;
     private float frequency = 650f;
+    private float offAxisSigma = 5f;
+    private float pressureScale = 100f;
     
     private boolean showPressureEnvelope = false; // show pressure waveform or envelope?
     private float phaseCorrectAmount = 1f; // to vary the amount of phase correction 0 to 1
@@ -170,6 +175,17 @@ public class TransducerRayTracer extends Renderable implements Pickable {
         }
     }
     
+    public float getOffAxisSigma() {
+        return offAxisSigma;
+    }
+
+    public void setOffAxisSigma(float offAxisSigma) {
+        this.offAxisSigma = offAxisSigma;
+    }
+    
+    public void setPressureScale(float scale) {
+        pressureScale = scale;
+    }    
     public int getActiveElementCount() { return activeElementCount; }
     
     public void setPhaseCorrectionAmount(float amount) {
@@ -515,6 +531,12 @@ public class TransducerRayTracer extends Renderable implements Pickable {
             pressureShader = new ShaderProgram();
             pressureShader.addShader(GL_COMPUTE_SHADER, "shaders/pressureShader.cs.glsl");
             pressureShader.compileShaderProgram();
+        }
+        
+        if (pressureShaderImage == null) {
+            pressureShaderImage = new ShaderProgram();
+            pressureShaderImage.addShader(GL_COMPUTE_SHADER, "shaders/pressureShader2Image.cs.glsl");
+            pressureShaderImage.compileShaderProgram();
         }
         
         if (skullParamEstimationShader==null) {
@@ -1005,11 +1027,11 @@ public class TransducerRayTracer extends Renderable implements Pickable {
             return;
         }
         
-        float ctHUthres = (Float)Main.getModel().getAttribute("ctSkullThresh");
-        float densityMin = (Float)Main.getModel().getAttribute("ctMinSkullDensity");
-        float densityMax = (Float)Main.getModel().getAttribute("ctMaxSkullDensity");
-        float Cmin = (Float)Main.getModel().getAttribute("ctMinSkullSpeed");
-        float Cmax = (Float)Main.getModel().getAttribute("ctMaxSkullSpeed");
+        float ctHUthres = (Float)Main.getModel().getAttribute("ctSkullThresh", 700f);
+        float densityMin = (Float)Main.getModel().getAttribute("ctMinSkullDensity", 1000f);
+        float densityMax = (Float)Main.getModel().getAttribute("ctMaxSkullDensity", 1900f);
+        float Cmin = (Float)Main.getModel().getAttribute("ctMinSkullSpeed", 1500f);
+        float Cmax = (Float)Main.getModel().getAttribute("ctMaxSkullSpeed", 3100f);
         int useSosLUT = (Integer)Main.getModel().getAttribute("sosLutMode", 0);
         
         sosTable.setupTexture(8);
@@ -1320,6 +1342,281 @@ public class TransducerRayTracer extends Renderable implements Pickable {
         
         pressureShader.stop();
         
+    }
+        // just handling 2D fields for now
+    private void initPressureOutBuffer(int volumeWidthX, int volumeWidthY, int volumeWidthZ) {
+        if (pressureFieldSSBo != 0) {
+            org.lwjgl.opengl.GL15.glDeleteBuffers(pressureFieldSSBo);
+            pressureFieldSSBo = 0;
+        }
+        
+        pressureFieldSSBo = glGenBuffers();
+        glBindBuffer(GL_ARRAY_BUFFER, pressureFieldSSBo);
+        FloatBuffer pressureBuffer = ByteBuffer.allocateDirect(2 * 4 * volumeWidthX * volumeWidthY).order(ByteOrder.nativeOrder()).asFloatBuffer();
+        for (int i = 0; i < volumeWidthX * volumeWidthY * 2; i++) { // expand for complex result
+            //ct values along transit of skull per element
+            pressureBuffer.put(1f);
+        }
+        pressureBuffer.flip();
+        glBufferData(GL_ARRAY_BUFFER, pressureBuffer, GL_STATIC_DRAW);
+
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
+
+    }
+    
+    private void copyPressureOutFieldToImage(ImageVolume4D image) {
+        if (pressureFieldSSBo != 0) {
+            glBindBuffer(GL_SHADER_STORAGE_BUFFER, pressureFieldSSBo);
+            FloatBuffer pressureBuf = glMapBuffer(GL_SHADER_STORAGE_BUFFER, GL_READ_WRITE, null).asFloatBuffer();
+            float[] voxelData = (float[])image.getData();
+            pressureBuf.get(voxelData);
+//            for (int i=0; i<voxelData.length; i++) {
+//                voxelData[i] = pressureBuf.get();
+//            }
+            glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
+        }
+    }
+    
+    public void calcPressureEnvelopeImage(Quaternion pressureFieldOrientation, int nx, int ny, int nz, float sampleSize, boolean returnMagnitude) {
+        
+        if (CTimage == null) return;
+         
+        float voxelsize = sampleSize;
+
+        int volumeHalfWidthX = nx/2;
+        int volumeHalfWidthY = ny/2;
+        int volumeHalfWidthZ = nz/2;
+        int volumeWidthX = 2*volumeHalfWidthX+1;
+        int volumeWidthY = 2*volumeHalfWidthY+1;
+        int volumeWidthZ = 2*volumeHalfWidthZ+1;
+        
+        if (envelopeImage != null) {
+            ImageVolumeUtil.releaseTextures(envelopeImage);
+        }
+            
+//        if (envelopeImage == null) {
+            
+            envelopeImage = new ImageVolume4D(ImageVolume.FLOAT_VOXEL, volumeWidthX, volumeWidthY, volumeWidthZ, 2); //just real valued now
+            envelopeImage.getDimension(0).setSampleWidth(voxelsize);
+            envelopeImage.getDimension(1).setSampleWidth(voxelsize);
+            envelopeImage.getDimension(2).setSampleWidth(voxelsize);
+            
+            envelopeImage.getDimension(0).setSampleSpacing(voxelsize);
+            envelopeImage.getDimension(1).setSampleSpacing(voxelsize);
+            envelopeImage.getDimension(2).setSampleSpacing(voxelsize);
+//        }
+        
+        Vector4f offset = new Vector4f();
+        
+        envelopeImage.setAttribute("ImageTranslation", new Vector3f(-centerOfRotation.x - steering.x, -centerOfRotation.y + steering.y, -centerOfRotation.z + steering.z));
+
+        if (pressureFieldOrientation == null) {
+            pressureFieldOrientation = new Quaternion();
+        }
+        
+        // seem to need to do the primary ray calc here
+        this.doCalc();
+        
+//        Quaternion r1 = new Quaternion();
+//        r1.setFromAxisAngle(new Vector4f(1, 0, 0, 3.14159f)); // flip around the x-axis
+//        Quaternion r2 = new Quaternion();
+//        r2.setFromAxisAngle(new Vector4f(0, 1, 0, 3.14159f)); // flip around the y-axis
+ 
+        envelopeImage.setAttribute("ImageOrientationQ", pressureFieldOrientation);
+        
+        Quaternion tmpq = new Quaternion(pressureFieldOrientation);
+        
+        Quaternion rotZ = new Quaternion();
+//        rotZ.setFromAxisAngle(new Vector4f(0, 0, -1, transducerTiltZ/180f*(float)Math.PI));
+//        rotZ.setFromAxisAngle(new Vector4f(0, 0, 1, 0f));
+//        Quaternion.mul(tmpq, rotZ, tmpq);
+        
+        Quaternion rotX = new Quaternion();
+        rotX.setFromAxisAngle(new Vector4f(1, 0, 0, transducerTiltX/180f*(float)Math.PI));
+        Quaternion.mul(tmpq, rotX, tmpq);
+        
+        Quaternion rotY = new Quaternion();
+        rotY.setFromAxisAngle(new Vector4f(0, 1, 0, transducerTiltY/180f*(float)Math.PI));
+        Quaternion.mul(tmpq, rotY, tmpq);
+        
+        
+        Matrix4f pfoMat = Trackball.toMatrix4f(tmpq.negate(null));        
+                
+        float[] voxels = (float[])envelopeImage.getData();
+        
+        Vector4f rowVec = new Vector4f(1, 0, 0, 1);
+        Vector4f colVec = new Vector4f(0, 1, 0, 1);
+        
+        Matrix4f.transform(pfoMat, rowVec, rowVec);
+        Matrix4f.transform(pfoMat, colVec, colVec);
+                        
+        pressureShader.start();
+        
+        int shaderProgID = pressureShader.getShaderProgramID();
+        
+        int uniformLoc = -1;
+//        int uniformLoc = glGetUniformLocation(shaderProgID, "sample_point");
+//        glUniform3f(uniformLoc, samplePointOffset.x, samplePointOffset.y, samplePointOffset.z);// + 150f);
+        
+        uniformLoc = glGetUniformLocation(shaderProgID, "steering");
+        glUniform3f(uniformLoc, steering.x, steering.y, steering.z);// + 150f);
+        
+        uniformLoc = glGetUniformLocation(shaderProgID, "boneSpeed");
+        glUniform1f(uniformLoc, this.boneSpeed);
+//TEST        glUniform1f(uniformLoc, 2640f);
+        uniformLoc = glGetUniformLocation(shaderProgID, "waterSpeed");
+        glUniform1f(uniformLoc, 1482f);
+        int paramLoc = glGetUniformLocation(shaderProgID, "elementCount");
+        glUniform1i(paramLoc, this.elementCount);
+        
+        paramLoc = glGetUniformLocation(shaderProgID, "phaseCorrectAmount");
+        glUniform1f(paramLoc, phaseCorrectAmount);
+        
+        paramLoc = glGetUniformLocation(shaderProgID, "frequency");
+        glUniform1f(paramLoc, frequency);
+        
+        paramLoc = glGetUniformLocation(shaderProgID, "offAxisSigma");
+        glUniform1f(paramLoc, offAxisSigma);
+                
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, posSSBo);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, outSSBo);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, distSSBo);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, pressureSSBo);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 4, phaseSSBo);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 5, boneSpeedSSBo);
+                    
+        // run compute shader
+        org.lwjgl.opengl.GL42.glMemoryBarrier(org.lwjgl.opengl.GL42.GL_ALL_BARRIER_BITS);
+        org.lwjgl.opengl.GL43.glDispatchCompute(elementCount / 256 + 1, 1, 1);
+        org.lwjgl.opengl.GL42.glMemoryBarrier(org.lwjgl.opengl.GL42.GL_ALL_BARRIER_BITS);
+        
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, 0);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, 0);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, 0);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, 0);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 4, 0);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 5, 0);
+        
+        pressureShader.stop();
+                
+        initPressureOutBuffer(volumeWidthX, volumeWidthY, volumeWidthZ);
+        
+        // Second pass to calc pressure with average phase per group
+        pressureShaderImage.start();
+        
+        shaderProgID = pressureShaderImage.getShaderProgramID();
+        
+//        uniformLoc = glGetUniformLocation(shaderProgID, "sample_point");
+//        glUniform3f(uniformLoc, samplePointOffset.x, samplePointOffset.y, samplePointOffset.z);// + 150f);
+
+        uniformLoc = glGetUniformLocation(shaderProgID, "imageSizeX");
+        glUniform1i(uniformLoc, volumeWidthX);
+
+        uniformLoc = glGetUniformLocation(shaderProgID, "imageSizeY");
+        glUniform1i(uniformLoc, volumeWidthY);
+
+        uniformLoc = glGetUniformLocation(shaderProgID, "sampleWidthX");
+        glUniform1f(uniformLoc, sampleSize);
+        
+        uniformLoc = glGetUniformLocation(shaderProgID, "sampleWidthY");
+        glUniform1f(uniformLoc, sampleSize);
+        
+        uniformLoc = glGetUniformLocation(shaderProgID, "steering");
+        glUniform3f(uniformLoc, steering.x, steering.y, steering.z);// + 150f);
+        
+        uniformLoc = glGetUniformLocation(shaderProgID, "boneSpeed");
+        glUniform1f(uniformLoc, this.boneSpeed);
+
+        uniformLoc = glGetUniformLocation(shaderProgID, "waterSpeed");
+        glUniform1f(uniformLoc, 1482f);
+        
+        paramLoc = glGetUniformLocation(shaderProgID, "elementCount");
+        glUniform1i(paramLoc, this.elementCount);
+        
+        paramLoc = glGetUniformLocation(shaderProgID, "returnMagnitude");
+        glUniform1i(paramLoc, returnMagnitude ? 1 : 0);
+        
+        paramLoc = glGetUniformLocation(shaderProgID, "phaseCorrectAmount");
+        glUniform1f(paramLoc, phaseCorrectAmount);
+        
+        paramLoc = glGetUniformLocation(shaderProgID, "frequency");
+        glUniform1f(paramLoc, frequency);
+        
+        paramLoc = glGetUniformLocation(shaderProgID, "offAxisSigma");
+        glUniform1f(paramLoc, offAxisSigma);
+        
+        paramLoc = glGetUniformLocation(shaderProgID, "pressureScale");
+        glUniform1f(paramLoc, pressureScale);
+        
+        paramLoc = glGetUniformLocation(shaderProgID, "rowVec");
+        glUniform3f(paramLoc, rowVec.x, rowVec.y, rowVec.z);// + 150f);
+        
+        uniformLoc = glGetUniformLocation(shaderProgID, "colVec");
+        glUniform3f(uniformLoc, colVec.x, colVec.y, colVec.z);// + 150f);
+                
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, posSSBo);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, outSSBo);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, distSSBo);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, pressureSSBo);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 4, phaseSSBo);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 5, boneSpeedSSBo);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 6, pressureFieldSSBo);
+                    
+        // run compute shader
+        org.lwjgl.opengl.GL42.glMemoryBarrier(org.lwjgl.opengl.GL42.GL_ALL_BARRIER_BITS);
+        org.lwjgl.opengl.GL43.glDispatchCompute(volumeWidthX/4+1, volumeWidthY/4+1, 1);
+        org.lwjgl.opengl.GL42.glMemoryBarrier(org.lwjgl.opengl.GL42.GL_ALL_BARRIER_BITS);
+        
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, 0);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, 0);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, 0);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, 0);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 4, 0);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 5, 0);
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 6, 0);
+        
+        pressureShaderImage.stop();
+        
+        copyPressureOutFieldToImage(envelopeImage);
+        voxels = (float[])envelopeImage.getData();
+        
+        this.colormap_min = Float.MAX_VALUE;
+        this.colormap_max = -Float.MAX_VALUE;
+        
+        for (int index = 0; index < voxels.length / 2; index++) {
+
+            float value = 0f;
+            double sigvalRe = voxels[index];
+//            double sigvalIm = voxels[voxels.length / 2 + index];
+//            if (returnMagnitude) {
+//                value = (float) Math.sqrt(sigvalRe * sigvalRe + sigvalIm * sigvalIm);
+//            }
+//            else {
+                value = (float)sigvalRe;
+//            }
+            
+            if (value > colormap_max) {
+                colormap_max = value;
+            }
+            if (value < colormap_min) {
+                colormap_min = value;
+            }
+            voxels[index] = value;
+
+        }
+
+        float colormap_range = colormap_max - colormap_min;
+        for (int index = 0; index < voxels.length / 2; index++) {
+            voxels[index] = (voxels[index] - colormap_min) / colormap_range;
+        }
+
+       
+        System.out.println("Final pressure image max = " + colormap_max + ", min = " + colormap_min);
+        if (returnMagnitude && nx == ny) {
+            Main.getModel().setAttribute("pressuremax", Float.toString(colormap_max));
+            Main.getModel().setAttribute("pressuremin", Float.toString(colormap_min));
+        }
+
     }
     
     public void calcEnvelope() {
@@ -2350,163 +2647,163 @@ public class TransducerRayTracer extends Renderable implements Pickable {
             }
         }
         
-        if (showPressureEnvelope) {
-            //// Hilbert transform madness
-            ///////////////////////////////
-
-            double[] realRow = new double[volumeWidthX];
-            double[] imagRow = new double[volumeWidthX];
-
-            double realImage[] = new double[volumeWidthX * volumeWidthY];
-            double imagImage[] = new double[volumeWidthX * volumeWidthY];
-
-            for (int z = 0; z < volumeWidthZ; z++) {
-                
-                int sliceOffset = z * volumeWidthX * volumeWidthY;
-
-                // transform rows
-                for (int y = 0; y < volumeWidthY; y++) {
-                    for (int x = 0; x < volumeWidthX; x++) {
-                        realRow[x] = voxels[sliceOffset + y * volumeWidthX + x];
-                        imagRow[x] = 0.0;
-                    }
-                    FastFourierTransform.transform(realRow, imagRow);
-                    for (int x = 0; x < volumeWidthX; x++) {
-                        realImage[y * volumeWidthX + x] = realRow[x];
-                        imagImage[y * volumeWidthX + x] = imagRow[x];
-                    }
-                }
-
-                double[] realCol = new double[volumeWidthY];
-                double[] imagCol = new double[volumeWidthY];
-
-                // transform cols
-                for (int x = 0; x < volumeWidthX; x++) {
-                    for (int y = 0; y < volumeWidthY; y++) {
-                        realCol[y] = realImage[y * volumeWidthX + x];
-                        imagCol[y] = imagImage[y * volumeWidthX + x];
-                    }
-                    FastFourierTransform.transform(realCol, imagCol);
-                    for (int y = 0; y < volumeWidthY; y++) {
-                        realImage[y * volumeWidthX + x] = realCol[y];
-                        imagImage[y * volumeWidthX + x] = imagCol[y];
-                    }
-                }
-
-                // hilbert transform (really Analytic Signal mask)
-                // Assumes width and height are odd valued for now
-                for (int x = 0; x < volumeWidthX; x++) {
-                    for (int y = 0; y < volumeWidthY; y++) {
-
-                        int index = y * volumeWidthX + x;
-
-                        // Mask values
-                        double real_coeff = 0.0;
-                        double imag_coeff = 0.0;
-
-// //Best result so far with spectrum truncation
-//                if (x==0 && y==0) {
-//                    real_coeff = 1.0;
+//        if (showPressureEnvelope) {
+//            //// Hilbert transform madness
+//            ///////////////////////////////
+//
+//            double[] realRow = new double[volumeWidthX];
+//            double[] imagRow = new double[volumeWidthX];
+//
+//            double realImage[] = new double[volumeWidthX * volumeWidthY];
+//            double imagImage[] = new double[volumeWidthX * volumeWidthY];
+//
+//            for (int z = 0; z < volumeWidthZ; z++) {
+//                
+//                int sliceOffset = z * volumeWidthX * volumeWidthY;
+//
+//                // transform rows
+//                for (int y = 0; y < volumeWidthY; y++) {
+//                    for (int x = 0; x < volumeWidthX; x++) {
+//                        realRow[x] = voxels[sliceOffset + y * volumeWidthX + x];
+//                        imagRow[x] = 0.0;
+//                    }
+//                    FastFourierTransform.transform(realRow, imagRow);
+//                    for (int x = 0; x < volumeWidthX; x++) {
+//                        realImage[y * volumeWidthX + x] = realRow[x];
+//                        imagImage[y * volumeWidthX + x] = imagRow[x];
+//                    }
 //                }
-//                else if (x<(volumeWidthX+1)/2 && y<(volumeWidthY+1)/2) {
-//                    real_coeff = 2.0;
+//
+//                double[] realCol = new double[volumeWidthY];
+//                double[] imagCol = new double[volumeWidthY];
+//
+//                // transform cols
+//                for (int x = 0; x < volumeWidthX; x++) {
+//                    for (int y = 0; y < volumeWidthY; y++) {
+//                        realCol[y] = realImage[y * volumeWidthX + x];
+//                        imagCol[y] = imagImage[y * volumeWidthX + x];
+//                    }
+//                    FastFourierTransform.transform(realCol, imagCol);
+//                    for (int y = 0; y < volumeWidthY; y++) {
+//                        realImage[y * volumeWidthX + x] = realCol[y];
+//                        imagImage[y * volumeWidthX + x] = imagCol[y];
+//                    }
 //                }
-//                else if (x>=(volumeWidthX+1)/2 && y<(volumeWidthY+1)/2) {
-//                    real_coeff = 2.0;
-//                }
-                        // spiral signum operator
-                        //
-                        // Larkin, Bone, Oldfield, "Natural demodulation of two-dimension fringe
-                        // patterns. I. General background of the spiral phase quadrature transform",
-                        // J. Opt. Soc. Am. A/Vol. 18 No. 8/August 2001.
-                        //
-                        double dx = x < (volumeWidthX + 1) / 2 ? x : x - volumeWidthX;
-                        double dy = y < (volumeWidthY + 1) / 2 ? y : y - volumeWidthY;
-                        double smag = Math.sqrt(dx * dx + dy * dy);
-
-                        if (x == 0 && y == 0) {
-                            real_coeff = 0;
-                            imag_coeff = 0;
-                        } else {
-                            real_coeff = dx / smag;
-                            imag_coeff = dy / smag;
-                        }
-
-                        // FFT values
-                        double r = realImage[index];
-                        double i = imagImage[index];
-
-                        // complex multiply mask value with FFT value
-                        realImage[index] = (real_coeff * r - imag_coeff * i);
-                        imagImage[index] = (real_coeff * i + imag_coeff * r);
-                    }
-                }
-
-                // inv transform rows
-                for (int y = 0; y < volumeWidthY; y++) {
-                    for (int x = 0; x < volumeWidthX; x++) {
-                        realRow[x] = realImage[y * volumeWidthX + x];
-                        imagRow[x] = imagImage[y * volumeWidthX + x];
-                    }
-                    FastFourierTransform.inverseTransform(realRow, imagRow);
-                    for (int x = 0; x < volumeWidthX; x++) {
-                        realImage[y * volumeWidthX + x] = realRow[x] / volumeWidthX;
-                        imagImage[y * volumeWidthX + x] = imagRow[x] / volumeWidthX;
-                    }
-                }
-
-                // inv transform cols
-                for (int x = 0; x < volumeWidthX; x++) {
-                    for (int y = 0; y < volumeWidthY; y++) {
-                        realCol[y] = realImage[y * volumeWidthX + x];
-                        imagCol[y] = imagImage[y * volumeWidthX + x];
-                    }
-                    FastFourierTransform.inverseTransform(realCol, imagCol);
-                    for (int y = 0; y < volumeWidthY; y++) {
-                        realImage[y * volumeWidthX + x] = realCol[y] / volumeWidthY;
-                        imagImage[y * volumeWidthX + x] = imagCol[y] / volumeWidthY;
-                    }
-                }
-
-                this.colormap_min = Float.MAX_VALUE;
-                this.colormap_max = -Float.MAX_VALUE;
-
-                for (int x = 0; x < volumeWidthX; x++) {
-                    for (int y = 0; y < volumeWidthY; y++) {
-                        int index = y * volumeWidthX + x;
-
-                        double realVal = realImage[index];
-                        double imagVal = imagImage[index];
-
-                        double sigval = voxels[sliceOffset + index];
-
-//                 float mag = (float)Math.sqrt(sigval*sigval + hilbertval*hilbertval);
-                        float mag = (float) Math.abs(sigval) + (float) Math.sqrt(realVal * realVal + imagVal * imagVal);
-//                 float mag = (float)hilbertval;
-//mag = (float)(sigval);
-
-                        if (mag > colormap_max) {
-                            colormap_max = mag;
-                        } else if (mag < colormap_min) {
-                            colormap_min = mag;
-                        }
-//                else {
-//                    System.out.println("Bad mag = " + mag);
-//                }
-
-// The following was to create a visible fiducial mark for verifying orientation
-//                        if (z==0 && y==0 && x==volumeWidthX/2) {
-//                            mag = 1000;
+//
+//                // hilbert transform (really Analytic Signal mask)
+//                // Assumes width and height are odd valued for now
+//                for (int x = 0; x < volumeWidthX; x++) {
+//                    for (int y = 0; y < volumeWidthY; y++) {
+//
+//                        int index = y * volumeWidthX + x;
+//
+//                        // Mask values
+//                        double real_coeff = 0.0;
+//                        double imag_coeff = 0.0;
+//
+//// //Best result so far with spectrum truncation
+////                if (x==0 && y==0) {
+////                    real_coeff = 1.0;
+////                }
+////                else if (x<(volumeWidthX+1)/2 && y<(volumeWidthY+1)/2) {
+////                    real_coeff = 2.0;
+////                }
+////                else if (x>=(volumeWidthX+1)/2 && y<(volumeWidthY+1)/2) {
+////                    real_coeff = 2.0;
+////                }
+//                        // spiral signum operator
+//                        //
+//                        // Larkin, Bone, Oldfield, "Natural demodulation of two-dimension fringe
+//                        // patterns. I. General background of the spiral phase quadrature transform",
+//                        // J. Opt. Soc. Am. A/Vol. 18 No. 8/August 2001.
+//                        //
+//                        double dx = x < (volumeWidthX + 1) / 2 ? x : x - volumeWidthX;
+//                        double dy = y < (volumeWidthY + 1) / 2 ? y : y - volumeWidthY;
+//                        double smag = Math.sqrt(dx * dx + dy * dy);
+//
+//                        if (x == 0 && y == 0) {
+//                            real_coeff = 0;
+//                            imag_coeff = 0;
+//                        } else {
+//                            real_coeff = dx / smag;
+//                            imag_coeff = dy / smag;
 //                        }
-
-                        voxels[sliceOffset + index] = mag;
-                    }
-                }
-
-                ///////////////////////////////
-                //
-            }
-        }
+//
+//                        // FFT values
+//                        double r = realImage[index];
+//                        double i = imagImage[index];
+//
+//                        // complex multiply mask value with FFT value
+//                        realImage[index] = (real_coeff * r - imag_coeff * i);
+//                        imagImage[index] = (real_coeff * i + imag_coeff * r);
+//                    }
+//                }
+//
+//                // inv transform rows
+//                for (int y = 0; y < volumeWidthY; y++) {
+//                    for (int x = 0; x < volumeWidthX; x++) {
+//                        realRow[x] = realImage[y * volumeWidthX + x];
+//                        imagRow[x] = imagImage[y * volumeWidthX + x];
+//                    }
+//                    FastFourierTransform.inverseTransform(realRow, imagRow);
+//                    for (int x = 0; x < volumeWidthX; x++) {
+//                        realImage[y * volumeWidthX + x] = realRow[x] / volumeWidthX;
+//                        imagImage[y * volumeWidthX + x] = imagRow[x] / volumeWidthX;
+//                    }
+//                }
+//
+//                // inv transform cols
+//                for (int x = 0; x < volumeWidthX; x++) {
+//                    for (int y = 0; y < volumeWidthY; y++) {
+//                        realCol[y] = realImage[y * volumeWidthX + x];
+//                        imagCol[y] = imagImage[y * volumeWidthX + x];
+//                    }
+//                    FastFourierTransform.inverseTransform(realCol, imagCol);
+//                    for (int y = 0; y < volumeWidthY; y++) {
+//                        realImage[y * volumeWidthX + x] = realCol[y] / volumeWidthY;
+//                        imagImage[y * volumeWidthX + x] = imagCol[y] / volumeWidthY;
+//                    }
+//                }
+//
+//                this.colormap_min = Float.MAX_VALUE;
+//                this.colormap_max = -Float.MAX_VALUE;
+//
+//                for (int x = 0; x < volumeWidthX; x++) {
+//                    for (int y = 0; y < volumeWidthY; y++) {
+//                        int index = y * volumeWidthX + x;
+//
+//                        double realVal = realImage[index];
+//                        double imagVal = imagImage[index];
+//
+//                        double sigval = voxels[sliceOffset + index];
+//
+////                 float mag = (float)Math.sqrt(sigval*sigval + hilbertval*hilbertval);
+//                        float mag = (float) Math.abs(sigval) + (float) Math.sqrt(realVal * realVal + imagVal * imagVal);
+////                 float mag = (float)hilbertval;
+////mag = (float)(sigval);
+//
+//                        if (mag > colormap_max) {
+//                            colormap_max = mag;
+//                        } else if (mag < colormap_min) {
+//                            colormap_min = mag;
+//                        }
+////                else {
+////                    System.out.println("Bad mag = " + mag);
+////                }
+//
+//// The following was to create a visible fiducial mark for verifying orientation
+////                        if (z==0 && y==0 && x==volumeWidthX/2) {
+////                            mag = 1000;
+////                        }
+//
+//                        voxels[sliceOffset + index] = mag;
+//                    }
+//                }
+//
+//                ///////////////////////////////
+//                //
+//            }
+//        }
         
         // normalize the pressure field
         float colormap_range = (colormap_max - colormap_min);// / 500000f;
@@ -3310,6 +3607,11 @@ System.out.println("pressure maximum = " + colormap_range);
         if (pressureShader != null) {
             pressureShader.release();
             pressureShader = null;
+        }
+        
+        if (pressureShaderImage != null) {
+            pressureShaderImage.release();
+            pressureShaderImage = null;
         }
         
         if (skullParamEstimationShader != null) {

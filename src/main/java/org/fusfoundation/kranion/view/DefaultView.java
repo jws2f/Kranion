@@ -2410,7 +2410,8 @@ public class DefaultView extends View {
         
         if (canvas.getShowPressure() && pressureCalcNeedsUpdate) {
                        
-            this.transRayTracer.calcPressureEnvelope(new Quaternion(this.trackball.getCurrent()), 30, 30, 0, 1f);
+//            this.transRayTracer.calcPressureEnvelope(new Quaternion(this.trackball.getCurrent()), 30, 30, 0, 1f);
+            this.transRayTracer.calcPressureEnvelopeImage(new Quaternion(this.trackball.getCurrent()), 200, 200, 1, 0.5f, true);
 
             canvas.setShowPressure(true);
             canvas.setOverlayImage(transRayTracer.getEnvelopeImage());
