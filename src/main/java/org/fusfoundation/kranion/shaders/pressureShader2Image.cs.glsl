@@ -174,6 +174,12 @@ void main()
         vec3 pos2 = r[i].pos[3].xyz; // point on the inside of the skull w/ refraction
         vec3 rayEnd = r[i].pos[5].xyz; // closest point to focal spot
 
+// somehow the coordinate handedness is flipped?
+rayStart.x = -rayStart.x;
+pos1.x = -pos1.x;
+pos2.x = -pos2.x;
+rayEnd.x = -rayEnd.x;
+
 
         float skullThickness = length(pos2 - pos1);
         float finalRaySegmentDistance = d[i].dist; // -1 indicates ineffective element

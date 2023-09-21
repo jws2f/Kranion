@@ -776,6 +776,28 @@ public class DefaultView extends View {
         model.addBoundControlListener(textbox);
         flyout2.addChild("Transducer", textbox);
         
+        slider1 = new Slider(250, 190, 410, 25, controller);  
+        slider1.setTitle("Beam Width");
+        slider1.setCommand("beamWidth"); // controller will set command name as propery on model
+        slider1.setPropertyPrefix("Model.Attribute"); // model will report propery updates with this prefix
+        slider1.setMinMax(5, 200);
+        slider1.setLabelWidth(170);
+        slider1.setFormatString("%4.1f mm");
+        slider1.setCurrentValue(30);
+        flyout2.addChild("Transducer", slider1);
+        model.addBoundControlListener(slider1);
+        
+        slider1 = new Slider(250, 155, 410, 25, controller);  
+        slider1.setTitle("Pressure Scale");
+        slider1.setCommand("pressureScale"); // controller will set command name as propery on model
+        slider1.setPropertyPrefix("Model.Attribute"); // model will report propery updates with this prefix
+        slider1.setMinMax(1, 20);
+        slider1.setLabelWidth(170);
+        slider1.setFormatString("%4.1f");
+        slider1.setCurrentValue(5);
+        flyout2.addChild("Transducer", slider1);
+        model.addBoundControlListener(slider1);
+        
         // skull sos info
         textbox = (TextBox)new TextBox(200, 160, 100, 25, "", this).setTitle("Outer Speed").setCommand("currentTransducerChannelOuterSpeed");
         textbox.setPropertyPrefix("Model.Attribute"); // model will report propery updates with this prefix
@@ -3434,6 +3456,16 @@ public class DefaultView extends View {
                     updateTargetAndSteering();
                     this.setIsDirty(true);
                     return;
+                case "beamWidth":
+                    transRayTracer.setOffAxisSigma((Float)arg.getNewValue());
+                    updateTargetAndSteering();
+                    this.setIsDirty(true);
+                    return;
+                case "pressureScale":
+                    transRayTracer.setPressureScale((Float)arg.getNewValue());
+                    updateTargetAndSteering();
+                    this.setIsDirty(true);
+                    return;                    
                 case "doFrame":
                 case "doMRI":
                 case "doClip":

@@ -126,7 +126,7 @@ public class TransducerRayTracer extends Renderable implements Pickable {
     private float sdr = 0f;
     private float avgTransmitCoeff = 0f;
     private float frequency = 650f;
-    private float offAxisSigma = 5f;
+    private float offAxisSigma = 15f;
     private float pressureScale = 100f;
     
     private boolean showPressureEnvelope = false; // show pressure waveform or envelope?
@@ -1605,10 +1605,10 @@ public class TransducerRayTracer extends Renderable implements Pickable {
 
         }
 
-        float colormap_range = colormap_max - colormap_min;
-        for (int index = 0; index < voxels.length / 2; index++) {
-            voxels[index] = (voxels[index] - colormap_min) / colormap_range;
-        }
+//        float colormap_range = colormap_max - colormap_min;
+//        for (int index = 0; index < voxels.length / 2; index++) {
+//            voxels[index] = (voxels[index] - colormap_min) / colormap_range;
+//        }
 
        
         System.out.println("Final pressure image max = " + colormap_max + ", min = " + colormap_min);
