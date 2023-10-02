@@ -106,6 +106,7 @@ public class DicomFileReader implements VrReader {
     public DicomObject getMetaInfo() { return metaInfo; }
     public void setReadPixelData(boolean value) {vis.setReadPixelData(value);}
     
+    // Testing main()
     public static void main(String[] args) {
         // File file = new File("/home/jsnell/tmp/testfile");
         javax.swing.JFileChooser fileDlg = new javax.swing.JFileChooser();
