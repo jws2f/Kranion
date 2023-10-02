@@ -791,10 +791,10 @@ public class DefaultView extends View {
         slider1.setTitle("Pressure Scale");
         slider1.setCommand("pressureScale"); // controller will set command name as propery on model
         slider1.setPropertyPrefix("Model.Attribute"); // model will report propery updates with this prefix
-        slider1.setMinMax(1, 20);
+        slider1.setMinMax(1, 5000);
         slider1.setLabelWidth(170);
         slider1.setFormatString("%4.1f");
-        slider1.setCurrentValue(5);
+        slider1.setCurrentValue(2000);
         flyout2.addChild("Transducer", slider1);
         model.addBoundControlListener(slider1);
         

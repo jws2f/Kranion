@@ -1450,66 +1450,66 @@ public class TransducerRayTracer extends Renderable implements Pickable {
         Matrix4f.transform(pfoMat, rowVec, rowVec);
         Matrix4f.transform(pfoMat, colVec, colVec);
                         
-        pressureShader.start();
-        
-        int shaderProgID = pressureShader.getShaderProgramID();
-        
-        int uniformLoc = -1;
-//        int uniformLoc = glGetUniformLocation(shaderProgID, "sample_point");
-//        glUniform3f(uniformLoc, samplePointOffset.x, samplePointOffset.y, samplePointOffset.z);// + 150f);
-        
-        uniformLoc = glGetUniformLocation(shaderProgID, "steering");
-        glUniform3f(uniformLoc, steering.x, steering.y, steering.z);// + 150f);
-        
-        uniformLoc = glGetUniformLocation(shaderProgID, "boneSpeed");
-        glUniform1f(uniformLoc, this.boneSpeed);
-//TEST        glUniform1f(uniformLoc, 2640f);
-        uniformLoc = glGetUniformLocation(shaderProgID, "waterSpeed");
-        glUniform1f(uniformLoc, 1482f);
-        int paramLoc = glGetUniformLocation(shaderProgID, "elementCount");
-        glUniform1i(paramLoc, this.elementCount);
-        
-        paramLoc = glGetUniformLocation(shaderProgID, "phaseCorrectAmount");
-        glUniform1f(paramLoc, phaseCorrectAmount);
-        
-        paramLoc = glGetUniformLocation(shaderProgID, "frequency");
-        glUniform1f(paramLoc, frequency);
-        
-        paramLoc = glGetUniformLocation(shaderProgID, "offAxisSigma");
-        glUniform1f(paramLoc, offAxisSigma);
-                
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, posSSBo);
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, outSSBo);
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, distSSBo);
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, pressureSSBo);
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 4, phaseSSBo);
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 5, boneSpeedSSBo);
-                    
-        // run compute shader
-        org.lwjgl.opengl.GL42.glMemoryBarrier(org.lwjgl.opengl.GL42.GL_ALL_BARRIER_BITS);
-        org.lwjgl.opengl.GL43.glDispatchCompute(elementCount / 256 + 1, 1, 1);
-        org.lwjgl.opengl.GL42.glMemoryBarrier(org.lwjgl.opengl.GL42.GL_ALL_BARRIER_BITS);
-        
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, 0);
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, 0);
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, 0);
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, 0);
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 4, 0);
-        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 5, 0);
-        
-        pressureShader.stop();
+//        pressureShader.start();
+//        
+//        int shaderProgID = pressureShader.getShaderProgramID();
+//        
+//        int uniformLoc = -1;
+////        int uniformLoc = glGetUniformLocation(shaderProgID, "sample_point");
+////        glUniform3f(uniformLoc, samplePointOffset.x, samplePointOffset.y, samplePointOffset.z);// + 150f);
+//        
+//        uniformLoc = glGetUniformLocation(shaderProgID, "steering");
+//        glUniform3f(uniformLoc, steering.x, steering.y, steering.z);// + 150f);
+//        
+//        uniformLoc = glGetUniformLocation(shaderProgID, "boneSpeed");
+//        glUniform1f(uniformLoc, this.boneSpeed);
+////TEST        glUniform1f(uniformLoc, 2640f);
+//        uniformLoc = glGetUniformLocation(shaderProgID, "waterSpeed");
+//        glUniform1f(uniformLoc, 1482f);
+//        int paramLoc = glGetUniformLocation(shaderProgID, "elementCount");
+//        glUniform1i(paramLoc, this.elementCount);
+//        
+//        paramLoc = glGetUniformLocation(shaderProgID, "phaseCorrectAmount");
+//        glUniform1f(paramLoc, phaseCorrectAmount);
+//        
+//        paramLoc = glGetUniformLocation(shaderProgID, "frequency");
+//        glUniform1f(paramLoc, frequency);
+//        
+//        paramLoc = glGetUniformLocation(shaderProgID, "offAxisSigma");
+//        glUniform1f(paramLoc, offAxisSigma);
+//                
+//        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, posSSBo);
+//        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, outSSBo);
+//        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, distSSBo);
+//        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, pressureSSBo);
+//        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 4, phaseSSBo);
+//        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 5, boneSpeedSSBo);
+//                    
+//        // run compute shader
+//        org.lwjgl.opengl.GL42.glMemoryBarrier(org.lwjgl.opengl.GL42.GL_ALL_BARRIER_BITS);
+//        org.lwjgl.opengl.GL43.glDispatchCompute(elementCount / 256 + 1, 1, 1);
+//        org.lwjgl.opengl.GL42.glMemoryBarrier(org.lwjgl.opengl.GL42.GL_ALL_BARRIER_BITS);
+//        
+//        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, 0);
+//        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, 0);
+//        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 2, 0);
+//        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, 0);
+//        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 4, 0);
+//        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 5, 0);
+//        
+//        pressureShader.stop();
                 
         initPressureOutBuffer(volumeWidthX, volumeWidthY, volumeWidthZ);
         
         // Second pass to calc pressure with average phase per group
         pressureShaderImage.start();
         
-        shaderProgID = pressureShaderImage.getShaderProgramID();
+        int shaderProgID = pressureShaderImage.getShaderProgramID();
         
 //        uniformLoc = glGetUniformLocation(shaderProgID, "sample_point");
 //        glUniform3f(uniformLoc, samplePointOffset.x, samplePointOffset.y, samplePointOffset.z);// + 150f);
 
-        uniformLoc = glGetUniformLocation(shaderProgID, "imageSizeX");
+        int uniformLoc = glGetUniformLocation(shaderProgID, "imageSizeX");
         glUniform1i(uniformLoc, volumeWidthX);
 
         uniformLoc = glGetUniformLocation(shaderProgID, "imageSizeY");
@@ -1530,7 +1530,7 @@ public class TransducerRayTracer extends Renderable implements Pickable {
         uniformLoc = glGetUniformLocation(shaderProgID, "waterSpeed");
         glUniform1f(uniformLoc, 1482f);
         
-        paramLoc = glGetUniformLocation(shaderProgID, "elementCount");
+        int paramLoc = glGetUniformLocation(shaderProgID, "elementCount");
         glUniform1i(paramLoc, this.elementCount);
         
         paramLoc = glGetUniformLocation(shaderProgID, "returnMagnitude");

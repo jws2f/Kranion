@@ -193,20 +193,25 @@ rayEnd.x = -rayEnd.x;
 
             float r = distance(rayStart, pos1)/(waterSpeed*1000.0)
                         + skullThickness/(boneSpeeds[i].averageBoneSpeed*1000.0)
-                        + distance(pos2, sample_point)/(waterSpeed*1000.0);
+                        + distance(pos2, sample_point - steering)/(waterSpeed*1000.0);
 
 // If we want time windowing for later
 //            float tof = distance(rayStart, pos1)/(waterSpeed*1000.0)
 //                        + skullThickness/(boneSpeeds[i].averageBoneSpeed*1000.0)
 //                        + distance(pos1, rayEnd)/(waterSpeed*1000.0);
 
-              phase = phaseCorrectAmount * 2.0 * M_PI * frequency * (skullThickness/(waterSpeed*1000.0) - skullThickness/(boneSpeeds[i].averageBoneSpeed*1000.0));
+            // skull phase correction
+             phase = phaseCorrectAmount * 2.0 * M_PI * frequency * (skullThickness/(waterSpeed*1000.0) - skullThickness/(boneSpeeds[i].averageBoneSpeed*1000.0));
 
 //            vec3 a = sample_point - pos1;
 //            vec3 b = rayEnd - pos1;
 
-            vec3 closest = GetClosestPoint(rayEnd, pos2, sample_point);
+            vec3 closest = GetClosestPoint(pos2, rayEnd, vec3(0));
+            vec3 closestSteered = GetClosestPoint(pos2, rayEnd, steering);
             float offAxisDist = length(closest - sample_point);
+
+            // add steering phase
+            phase -= 2.0 * M_PI * frequency * ((distance(pos2, closest) - distance(pos2, closestSteered))/(waterSpeed*1000.0));
 
 
 
@@ -238,8 +243,8 @@ rayEnd.x = -rayEnd.x;
 
      } // end loop over element sample rays
 
-     pressureSumReal *= pressureScale;
-     pressureSumImag *= pressureScale;
+     pressureSumReal *= pressureScale/elementCount;
+     pressureSumImag *= pressureScale/elementCount;
 
      // can request to return magnitude in the real value position
      pressureValues[voxelIndex] = returnMagnitude == 1 ? length(vec2(pressureSumReal, pressureSumImag)) : pressureSumReal;
