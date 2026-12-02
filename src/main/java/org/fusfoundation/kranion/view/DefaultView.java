@@ -5636,7 +5636,18 @@ public class DefaultView extends View {
     @Override
     public void setModel(Model model) {
         super.setModel(model); //To change body of generated methods, choose Tools | Templates.
-        
+
+        // Make sure any model installed via Main.setModel() has a transducer.
+        // Callers that build a new Model and call Main.setModel() directly
+        // (e.g. the treatment export plugin) bypass initModel(), so the model's
+        // transducer was left null and the <Transducer> tag in model.xml was
+        // saved empty. The view's transducerModel already holds the currently
+        // selected transducer definition (including one registered during a
+        // treatment export import), so attach it here.
+        if (model != null && model.getTransducer() == null && transducerModel != null) {
+            model.setTransducer(transducerModel);
+        }
+
         this.updateSonicationList();
     }
     
