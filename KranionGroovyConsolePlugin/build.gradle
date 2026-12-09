@@ -1,6 +1,13 @@
-apply plugin: 'java'
-apply plugin: 'jacoco'
-apply plugin: 'maven-publish'
+plugins {
+    id 'java'
+    id 'jacoco'
+}
+
+// Target Java 8 bytecode to match the host Kranion application. Requires JDK 9+
+// to build; compilation runs in-process with the JDK used to launch Gradle.
+tasks.withType(JavaCompile).configureEach {
+    options.release = 8
+}
 
 sourceSets.main.resources {
     srcDirs = ["src/main/java"];
@@ -8,39 +15,24 @@ sourceSets.main.resources {
 }
 
 repositories {
-    jcenter()
-    flatDir {
-        dirs 'lib'
-    }
+    mavenCentral()
 }
-
-buildscript {
-    repositories {
-        jcenter()
-    }
-    dependencies {
-        classpath 'com.github.jengelman.gradle.plugins:shadow:5.2.0'
-    }
-}
-
-apply plugin: 'com.github.johnrengelman.shadow'
 
 dependencies {
-    compile fileTree(dir: 'lib', include: '*.jar')
-    testImplementation     'junit:junit:4.13'
+    // Kranion's API and Groovy are supplied at runtime by the host application
+    // (Kranion.jar plus its lib/ directory), so they are compile-only here.
+    // Build the main Kranion project first so ../build/libs/Kranion.jar exists.
+    compileOnly fileTree(dir: "../build/libs", include: "Kranion*.jar")
+    compileOnly 'org.codehaus.groovy:groovy:3.0.9'
+    compileOnly 'org.codehaus.groovy:groovy-console:3.0.9'
+    compileOnly 'org.codehaus.groovy:groovy-swing:3.0.9'
+
+    testImplementation 'junit:junit:4.13'
 }
 
+// The plugin jar contains only the plugin class(es); Kranion loads it from its
+// plugins/ directory with Kranion + Groovy already on the classpath.
 jar {
-  manifest {
-    attributes(
-      'Class-Path': configurations.compile.collect { it.getName() }.join(' '),
-    )
-  }
-}
-
-shadowJar {
-    destinationDir = ["dist"];
-    archiveBaseName.set('KranionGroovyConsolePlugin')
-    exclude 'Kranion.jar'
-    minimize();
+    archiveBaseName = 'KranionGroovyConsolePlugin'
+    archiveVersion = ''
 }
