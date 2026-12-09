@@ -3257,6 +3257,24 @@ public class DefaultView extends View {
     
     @Override
     public void doLayout() {
+
+        // If this is called from another thread (scripting engine) queue
+        // and wait for execution on this thread.
+        if (Thread.currentThread() != myThread) {
+
+            CrossThreadCallable c = new CrossThreadCallable() {
+                @Override
+                public Void call() {
+                    DefaultView.this.doLayout();
+                    return null;
+                }
+            };
+
+            Main.callCrossThreadCallable(c);
+
+            return;
+        }
+
         trackball.set(Display.getWidth() / 2, Display.getHeight() / 2, Display.getHeight() / 2f);
         registerBallCT.set(Display.getWidth() / 2, Display.getHeight() / 2, Display.getHeight() / 2f);
         
