@@ -214,7 +214,24 @@ public class Model implements Serializable, PropertyChangeListener {
         // notify
         propertyChangeSupport.firePropertyChange("Model.SelectedSonication", oldVal, selectedSonication);
     }
-        
+
+    // create an apartment thread safe image volume on the mail (GL) thread
+    public ImageVolume4D createImageVolume(int voxelType, int x, int y, int z, int t) {
+        if (Thread.currentThread() != myThread) {
+
+            CrossThreadCallable c = new CrossThreadCallable() {
+                @Override
+                public ImageVolume4D call() {
+                    return Model.this.createImageVolume(voxelType, x, y, z, t);
+                }
+            };
+
+            return (ImageVolume4D) Main.callCrossThreadCallable(c);
+        }
+
+        return new ImageVolume4D(voxelType, x, y, z, t);
+    }
+
     public ImageVolume getCtImage() {
         return ct_image;
     }
