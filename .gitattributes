@@ -1,0 +1,3 @@
+# Keep Gradle wrapper scripts runnable across platforms
+gradlew text eol=lf
+gradlew.bat text eol=crlf

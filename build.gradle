@@ -1,8 +1,20 @@
-apply plugin: 'java'
-apply plugin: 'jacoco'
-apply plugin: 'application'
+plugins {
+    id 'java'
+    id 'jacoco'
+    id 'application'
+    id 'com.github.johnrengelman.shadow' version '7.1.2'
+}
 
-mainClassName = 'org.fusfoundation.kranion.Main'
+application {
+    mainClass = 'org.fusfoundation.kranion.Main'
+}
+
+// Target Java 8 bytecode, validated against the Java 8 API, so the output runs
+// on a Java 8 runtime (as the original build did). Compilation runs in-process
+// with the JDK used to launch Gradle; requires JDK 9 or newer to build.
+tasks.withType(JavaCompile).configureEach {
+    options.release = 8
+}
 
 sourceSets.main.resources {
     srcDirs = ["src/main/java"];
@@ -10,22 +22,11 @@ sourceSets.main.resources {
 }
 
 repositories {
-    jcenter()
+    mavenCentral()
     flatDir {
         dirs 'lib'
     }
 }
-
-buildscript {
-    repositories {
-        jcenter()
-    }
-    dependencies {
-        classpath 'com.github.jengelman.gradle.plugins:shadow:5.2.0'
-    }
-}
-apply plugin: 'com.github.johnrengelman.shadow'
-
 
 run {
     environment 'LD_LIBRARY_PATH', '$LD_LIBRARY_PATH:./lib'
@@ -37,7 +38,7 @@ applicationDefaultJvmArgs = ["-D64", "-Xms1800m", "-javaagent:./lib/jar-loader.j
 //applicationDefaultJvmArgs = ["-D64", "-Xms1800m"]
 
 dependencies {
-    compile fileTree(dir: 'lib', include: '*.jar')
+    implementation fileTree(dir: 'lib', include: '*.jar')
     testImplementation     'junit:junit:4.13'
 }
 
@@ -52,7 +53,7 @@ task buildVersionUpdate {
     doLast {
         File versionPropsFile = file("src/main/java/version.properties");
         def props = new Properties()
-        
+
         file("src/main/java/version.properties").withInputStream { props.load(it) }
 
         try {
@@ -84,17 +85,16 @@ build.finalizedBy(buildVersionUpdate)
 jar {
   manifest {
     attributes(
-     'Class-Path': configurations.compile.collect { it.getName() }.join(' '),
+     'Class-Path': configurations.runtimeClasspath.collect { it.getName() }.join(' '),
     )
   }
 }
 
 shadowJar {
-    destinationDir = ["dist"];
+    destinationDirectory = file("dist")
     archiveBaseName.set('Kranion')
     archiveClassifier.set('')
     archiveVersion.set('')
-    configurations = [project.configurations.runtime]
+    configurations = [project.configurations.runtimeClasspath]
     //minimize();
 }
-
